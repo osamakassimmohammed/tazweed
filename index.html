@@ -63,7 +63,7 @@ h2{font-size:20px;margin:0 0 12px}
 <header>
   <div class="bar">
     <a class="logo" href="#home" data-cta="logo"><svg viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="9" fill="#e5a87c"/><path d="M8 13h16l-2 11H10z" fill="#4f240b"/><path d="M12 13a4 4 0 0 1 8 0" stroke="#fff" stroke-width="2.4" fill="none"/></svg>Tazweed</a>
-    <div class="pillg" role="group" aria-label="Role"><button id="rB" class="on">Buyer</button><button id="rS">Supplier</button></div>
+    <div class="pillg" role="group" aria-label="Role"><button id="rB" class="on">Buyer</button><button id="rS">Supplier</button><button id="rA">Admin</button></div>
     <button class="hb" id="ampBtn"><span class="dot" id="ampDot"></span><span id="ampTxt">Amplitude</span></button>
     <button class="hb" id="cartBtn">Cart <span class="badge" id="cartN">0</span></button>
   </div>
@@ -108,7 +108,7 @@ h2{font-size:20px;margin:0 0 12px}
 label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
 .opt{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;font-weight:500}.opt input{width:20px;min-height:20px;margin:0}
 table{width:100%;border-collapse:collapse}th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:14px;color:var(--mute);font-weight:600}
-.kpis{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));margin-bottom:20px}.kpi b{display:block;font-size:clamp(24px,3vw,30px)}
+.kpis{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));margin-bottom:20px}.kpi b{display:block;font-size:clamp(20px,2.4vw,27px);white-space:nowrap}
 .bar2{height:10px;background:var(--cu2);border-radius:99px;overflow:hidden}.bar2 i{display:block;height:100%;background:var(--cu)}
 .two{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#201c18;color:#fff;padding:10px 18px;border-radius:999px;z-index:9;opacity:0;transition:.2s;pointer-events:none}.toast.on{opacity:1}
@@ -136,6 +136,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:10px 8px;border-bottom:1
     <div id="evList"></div>
   </div>
 </aside>
+<div class="onb" id="crd" hidden><div class="win ob" role="dialog" aria-modal="true" aria-labelledby="crdT" id="crdBox"></div></div>
 <div class="onb" id="onb" hidden><div class="win ob" role="dialog" aria-modal="true" aria-labelledby="obT" id="obBox"></div></div>
 <div class="toast" id="toast"></div>
 <script>if(!window.amplitude||!window.amplitude.init)document.write('<script src="https://cdn.jsdelivr.net/npm/@amplitude/analytics-browser@2.54.0/lib/scripts/amplitude-min.umd.js"><\/script>')</script>
@@ -164,7 +165,7 @@ const ICON={rice:'<ellipse cx="24" cy="30" rx="16" ry="10" fill="#fff"/><ellipse
 /* ---------- state ---------- */
 const AMP_KEY='21118931865b13e6227f03a7c6e9764a',FLAG='onboarding-form';
 const LS='tazweed.v2';
-const FRESH={role:'buyer',tab:'home',me:'s1',cart:{},orders:[],quotes:[],invoices:[],products:P0,cat:'All',sup:'',q:'',key:AMP_KEY,zone:'US',onb:null};
+const FRESH={role:'buyer',tab:'home',me:'s1',cart:{},orders:[],quotes:[],invoices:[],products:P0,cat:'All',sup:'',q:'',key:AMP_KEY,zone:'US',onb:null,credit:null,apps:[],loans:[],payouts:[],adm:{},partners:{},route:'partner'};
 let S={...FRESH};
 try{const v=JSON.parse(localStorage.getItem(LS));if(v)S={...S,...v}}catch(e){}
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
@@ -186,8 +187,8 @@ function track(name,props={}){
 }
 function identify(){
   if(!ampReady)return;const a=window.amplitude;
-  try{const o=S.onb||{};const uid=S.role==='buyer'?o.uid:'supplier-'+S.me;if(uid)a.setUserId(uid);const i=new a.Identify();
-   i.set('role',S.role).set('is_test_user',simOn);if(S.role==='supplier'){i.set('supplier_name',supOf(S.me).name).set('city',supOf(S.me).city)}
+  try{const o=S.onb||{};const uid=S.role==='buyer'?o.uid:S.role==='admin'?'admin-1':'supplier-'+S.me;if(uid)a.setUserId(uid);const i=new a.Identify();
+   i.set('role',S.role).set('is_test_user',simOn);if(S.role==='buyer'){i.set('credit_status',S.credit?S.credit.status:'none');if(S.credit)i.set('credit_limit',S.credit.limit)}if(S.role==='supplier'){i.set('supplier_name',supOf(S.me).name).set('city',supOf(S.me).city)}
    else{if(o.variant)i.set('onboarding_variant',o.variant);if(o.f){for(const k of ['business_type','city','weekly_volume'])if(o.f[k])i.set(k,o.f[k])}}
    a.identify(i)}catch(e){}
 }
@@ -218,20 +219,21 @@ async function getVariant(){
 }
 
 /* ---------- navigation (hash routes) ---------- */
-const TABS={buyer:[['home','Home'],['market','Marketplace'],['suppliers','Suppliers'],['quotes','Quotes'],['orders','Orders'],['spend','Spend']],
- supplier:[['dash','Dashboard'],['rfq','Quote requests'],['sorders','Orders'],['catalog','My catalogue']]};
+const TABS={buyer:[['home','Home'],['market','Marketplace'],['suppliers','Suppliers'],['quotes','Quotes'],['orders','Orders'],['credit','Credit'],['spend','Spend']],
+ supplier:[['dash','Dashboard'],['rfq','Quote requests'],['sorders','Orders'],['payouts','Payouts'],['catalog','My catalogue']],
+ admin:[['aover','Overview'],['alos','Applications (LOS)'],['alms','Loans (LMS)'],['asettle','Settlements'],['aint','Integrations'],['ausers','Users']]};
 const valid=t=>TABS[S.role].some(x=>x[0]===t);
 function go(tab){if(!valid(tab))tab=TABS[S.role][0][0];if(location.hash!=='#'+tab)location.hash=tab;else{show(tab)}}
 function show(tab){const from=S.tab;S.tab=tab;save();render();track('Page Viewed',{page:tab,from});scrollTo(0,0);depth=0}
-window.addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(valid(t))show(t);else if(TABS.supplier.some(x=>x[0]===t)||TABS.buyer.some(x=>x[0]===t)){setRole(S.role==='buyer'?'supplier':'buyer',t)}});
+window.addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(valid(t))show(t);else{const r=Object.keys(TABS).find(k=>TABS[k].some(x=>x[0]===t));if(r)setRole(r,t)}});
 function setRole(r,tab){if(S.role===r)return;S.role=r;save();identify();track('Role Switched',{to:r});go(tab||TABS[r][0][0])}
 function render(){
-  $('rB').classList.toggle('on',S.role==='buyer');$('rS').classList.toggle('on',S.role==='supplier');
+  $('rB').classList.toggle('on',S.role==='buyer');$('rS').classList.toggle('on',S.role==='supplier');$('rA').classList.toggle('on',S.role==='admin');
   $('cartBtn').style.display=S.role==='buyer'?'':'none';
   $('cartN').textContent=Object.values(S.cart).reduce((a,b)=>a+b,0);
   $('nav').innerHTML=TABS[S.role].map(([k,l])=>{const c=k==='quotes'?S.quotes.filter(q=>q.status==='Quoted').length:k==='rfq'?S.quotes.filter(q=>q.sid===S.me&&q.status==='Pending').length:0;
     return `<button data-tab="${k}" class="${S.tab===k?'on':''}">${l}${c?` <span class="badge">${c}</span>`:''}</button>`}).join('');
-  ({home,market,suppliers,quotes,orders,spend,dash,rfq,sorders,catalog}[S.tab]||home)();
+  ({home,market,suppliers,quotes,orders,spend,dash,rfq,sorders,catalog,credit,payouts,aover,alos,alms,asettle,aint,ausers}[S.tab]||home)();
   observeSections();
 }
 
@@ -323,7 +325,7 @@ function renderCart(){
    return `<div class="card" style="margin-bottom:12px;${sid===cartFor?'border:2px solid var(--cu)':''}"><label class="opt" style="border:0;padding:0;margin:0 0 8px"><input type="radio" name="cf" value="${sid}" ${sid===cartFor?'checked':''}>${esc(s.name)}</label>
    ${it.map(i=>`<div class="row sp sm" style="padding:4px 0"><span>${i.q} × ${esc(i.name)}</span><span class="num">${sar(i.price*i.q)}</span></div>`).join('')}
    <div class="row sp" style="margin-top:6px"><b>${sar(t)}</b>${t<s.moq?`<span class="tag r">Min. ${sar(s.moq)}</span>`:'<span class="tag g">Min. met</span>'}</div></div>`}).join('')+
-   `<h2 style="margin-top:20px">Payment</h2>${['Pay now (mada / card)','Cash on delivery','Pay later — 30 days'].map(o=>`<label class="opt"><input type="radio" name="pay" value="${o}" ${pay===o?'checked':''}>${o}</label>`).join('')}
+   `<h2 style="margin-top:20px">Payment</h2>${PAYS.map(o=>`<label class="opt"><input type="radio" name="pay" value="${o}" ${pay===o?'checked':''}>${o}</label>`).join('')}${pay===FINA?`<p class="sm mute" style="margin:0 0 6px">${S.credit&&S.credit.status==='Active'?'Available pay-later limit: <b>'+sar(avail())+'</b>':'No limit yet. You can check your limit in seconds when you place the order.'} Sandbox partner flow.</p>`:''}
    <label for="dd">Delivery date</label><input id="dd" type="date" value="${dPlus(1)}" min="${dPlus(0)}">`;
   const it=g[cartFor],t=it.reduce((a,i)=>a+i.price*i.q,0),ok=t>=supOf(cartFor).moq;
   $('cartFt').innerHTML=`<div class="row sp" style="margin-bottom:10px"><span>${esc(supOf(cartFor).name)}</span><b class="num">${sar(t)}</b></div>
@@ -335,7 +337,8 @@ function revenue(sid,amt,id){if(ampReady)try{const a=window.amplitude;a.revenue(
 function checkout(kind){
   const it=cartGroups()[cartFor];if(!it)return;const sid=cartFor,list=it.reduce((a,i)=>a+i.price*i.q,0),date=$('dd').value||dPlus(1);
   const items=it.map(i=>({id:i.id,name:i.name,q:i.q,price:i.price}));
-  if(kind==='order'){const o={id:nid('ORD'),sid,items,total:list,pay,date,status:'Placed'};S.orders.push(o);
+  if(kind==='order'&&pay===FINA){const ok=avail()>=list;track('BNPL Eligibility Checked',{partner:'Fina',amount:list,eligible:ok,reason:ok?'ok':S.credit?'insufficient_limit':'no_facility'});if(!ok){closeDr();openCredit(list);return}}
+  if(kind==='order'){const o={id:nid('ORD'),sid,items,total:list,pay,date,status:'Placed'};S.orders.push(o);if(pay===FINA)bnplBook(o);
     track('Order Placed',{order_id:o.id,supplier_id:sid,supplier_name:supOf(sid).name,revenue:list,item_count:items.length,units:items.reduce((a,i)=>a+i.q,0),payment_method:pay,source:'cart',onboarding_variant:S.onb&&S.onb.variant});
     revenue(sid,list,o.id);toast('Order '+o.id+' placed');it.forEach(i=>delete S.cart[i.id]);save();closeDr();go('orders')}
   else{const q={id:nid('RFQ'),sid,items,list,date,status:'Pending'};S.quotes.push(q);
@@ -447,7 +450,7 @@ document.addEventListener('visibilitychange',()=>track(document.hidden?'Tab Hidd
 /* ---------- events ---------- */
 function openDr(id){$(id).classList.add('on');$('ov').classList.add('on')}
 function closeDr(){['cartDr','ampDr'].forEach(i=>$(i).classList.remove('on'));$('ov').classList.remove('on')}
-$('rB').onclick=()=>setRole('buyer');$('rS').onclick=()=>setRole('supplier');
+$('rB').onclick=()=>setRole('buyer');$('rS').onclick=()=>setRole('supplier');$('rA').onclick=()=>setRole('admin');
 $('cartBtn').onclick=()=>{renderCart();openDr('cartDr');track('Cart Viewed',{items:Object.keys(S.cart).length})};
 $('ampBtn').onclick=()=>{$('kIn').value=S.key;$('zIn').value=S.zone;expInfo();renderEv();openDr('ampDr');track('Analytics Panel Opened',{})};
 $('cartX').onclick=$('ampX').onclick=$('ov').onclick=closeDr;
@@ -458,7 +461,7 @@ $('evClr').onclick=()=>{evLog=[];renderEv()};
 $('reNew').onclick=async()=>{track('Test User Reset',{});await newUser();startOnb('first_visit')};
 $('cartBd').addEventListener('change',e=>{if(e.target.name==='cf'){cartFor=e.target.value;renderCart()}if(e.target.name==='pay'){pay=e.target.value;track('Payment Method Selected',{payment_method:pay})}});
 $('nav').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){track('Nav Clicked',{to:b.dataset.tab});go(b.dataset.tab)}});
-document.querySelector('.logo').addEventListener('click',e=>{e.preventDefault();track('CTA Clicked',{cta:'logo'});go(S.role==='buyer'?'home':'dash')});
+document.querySelector('.logo').addEventListener('click',e=>{e.preventDefault();track('CTA Clicked',{cta:'logo'});go(TABS[S.role][0][0])});
 const V=$('view');
 V.addEventListener('click',e=>{const t=e.target.closest('button');
   if(!t){const pc=e.target.closest('[data-prod]');if(pc){const p=prodOf(pc.dataset.prod);track('Product Viewed',{product_id:p.id,product_name:p.name,category:p.cat,supplier_id:p.sid,price:p.price})}return}
@@ -481,6 +484,151 @@ V.addEventListener('click',e=>{const t=e.target.closest('button');
 V.addEventListener('change',e=>{const t=e.target;
   if(t.id==='me'){S.me=t.value;save();identify();track('Supplier Account Switched',{supplier_id:S.me});render()}
   else if(t.dataset.price){const p=prodOf(t.dataset.price),old=p.price,v=+t.value;if(v>0&&v!==old){p.price=v;save();track('Price Updated',{product_id:p.id,old_price:old,new_price:v})}}
+});
+
+/* ---------- embedded finance: partner pay-later (Fina), LOS + LMS, settlements, admin portal ---------- */
+const FINA='Pay later — Fina (60 days, no interest)',MERCHANT_FEE=.025,EARLY_FEE=.015;
+const PAYS=['Pay now (mada / card)','Cash on delivery',FINA];
+const avail=()=>S.credit&&S.credit.status==='Active'?S.credit.limit-S.credit.used:0;
+const dIn=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+const LIMITS={'Under SAR 20k':15000,'SAR 20k–100k':50000,'Over SAR 100k':150000};
+/* sample portfolio for the admin portal (fictional) */
+const SB=[['Al Noor Kitchen','Makkah','Hajj & Umrah kitchen','multi-step','Offer accepted','Approved',150000,62000,0,48200],
+ ['Zamzam Catering','Makkah','Catering','control','Offer accepted','Approved',50000,41000,12,31900],
+ ['Diyafa Hotel F&B','Madinah','Hotel','minimal','Decision','Approved',150000,0,0,22700],
+ ['Corniche Bites','Jeddah','Restaurant','control','Bureau check','—',0,0,0,8400],
+ ['Najd Cloud Kitchen','Riyadh','Cloud kitchen','multi-step','KYB check','—',0,0,0,5100],
+ ['Al Rawdah Grocery','Dammam','Grocery / minimarket','minimal','Offer accepted','Approved',15000,14200,38,11800],
+ ['Tayba Meals','Madinah','Hajj & Umrah kitchen','control','Decision','Declined',0,0,0,3900],
+ ['Hira Restaurant','Makkah','Restaurant','multi-step','Submitted','—',0,0,0,2600]]
+ .map(([name,city,type,variant,stage,decision,limit,used,dpd,gmv],i)=>({id:'APP-S'+(101+i),buyer:name,city,type,variant,stage,decision,limit,used,dpd,gmv,partner:'Fina',sample:true}));
+const STAGES=['Submitted','KYB check','Bureau check','Decision','Offer accepted'];
+function allApps(){const ov=S.adm||{};const local=(S.apps||[]).map(a=>({...a,buyer:(S.onb&&S.onb.f&&S.onb.f.name)||'This browser’s kitchen',city:(S.onb&&S.onb.f&&S.onb.f.city)||'—',variant:S.onb&&S.onb.variant,used:S.credit?S.credit.used:0,dpd:(S.loans||[]).some(l=>l.status==='Overdue')?31:0,gmv:S.orders.reduce((s,o)=>s+o.total,0)}));
+  return [...local,...SB.map(a=>({...a,...(ov[a.id]||{})}))]}
+const dpdBucket=d=>d<=0?'Current':d<=30?'1–30 DPD':d<=60?'31–60 DPD':'60+ DPD';
+
+/* buyer: credit application (LOS front door) */
+function openCredit(amount){
+  $('crdBox').innerHTML=`<div class="top"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><b></b><em>Fina</em></div>
+  <h2 id="crdT">Pay later, up to 60 days</h2><p class="sub">Your supplier is paid today. You pay Fina in 60 days, no interest. Decision in seconds.${amount?' This order: '+sar(amount)+'.':''}</p>
+  <form id="crdF" novalidate><label for="c-cr">Commercial registration no. *</label><input id="c-cr" inputmode="numeric" placeholder="10 digits" value="${esc((S.onb&&S.onb.f&&S.onb.f.cr)||'')}">
+  <label for="c-m">Average monthly purchases *</label><select id="c-m"><option value="">Choose…</option>${Object.keys(LIMITS).map(k=>`<option>${k}</option>`).join('')}</select>
+  <label for="c-y">Years in business *</label><select id="c-y"><option value="">Choose…</option><option>Less than 1</option><option>1–3</option><option>More than 3</option></select>
+  <label class="opt" style="margin-top:14px;color:#201c18;background:#fff"><input type="checkbox" id="c-ok"> I agree to a commercial registration check and a credit bureau enquiry.</label>
+  <div class="err" id="c-err"></div><button class="p" style="width:100%;margin-top:10px">Check my limit</button><button type="button" class="skip" id="c-x">Not now</button>
+  <p class="sm" style="color:#6b625a;margin:8px 0 0">Illustrative partner flow in sandbox mode. No real credit check is made.</p></form>`;
+  $('crd').hidden=false;track('Credit Application Started',{partner:'Fina',order_amount:amount||0});
+  $('c-x').onclick=()=>{$('crd').hidden=true;track('Credit Application Abandoned',{partner:'Fina'})};
+  $('crdF').onsubmit=e=>{e.preventDefault();const cr=$('c-cr').value.replace(/\D/g,''),m=$('c-m').value,y=$('c-y').value;
+    const err=!/^\d{10}$/.test(cr)?'Enter a 10-digit CR number.':!m||!y?'Choose both options.':!$('c-ok').checked?'Tick the consent box to continue.':'';
+    if(err){$('c-err').textContent=err;track('Credit Application Error',{reason:err});return}
+    const manual=y==='Less than 1',limit=LIMITS[m],a={id:nid('APP'),partner:'Fina',stage:manual?'Bureau check':'Offer accepted',decision:manual?'—':'Approved',limit:manual?0:limit,at:Date.now(),mode:manual?'manual':'instant'};
+    S.apps=[...(S.apps||[]),a];
+    track('Credit Application Submitted',{application_id:a.id,partner:'Fina',monthly_purchases:m,years_in_business:y});
+    track('KYB Check Completed',{application_id:a.id,result:'pass',source:'CR registry (sandbox)'});
+    if(manual){track('Credit Decision Made',{application_id:a.id,decision:'manual_review',partner:'Fina'});toast('Sent for review. We’ll notify you shortly.')}
+    else{S.credit={id:nid('FAC'),partner:'Fina',limit,used:0,status:'Active',appId:a.id,since:Date.now()};
+      track('Credit Decision Made',{application_id:a.id,decision:'approved',limit,partner:'Fina',decision_mode:'instant'});
+      track('Credit Facility Activated',{facility_id:S.credit.id,limit,partner:'Fina'});toast('Approved: '+sar(limit)+' pay-later limit')}
+    save();identify();$('crd').hidden=true;render();if(Object.keys(S.cart).length&&!manual){pay=FINA;renderCart();openDr('cartDr')}};
+}
+function bnplBook(o){
+  const l={id:nid('DRW'),orderId:o.id,sid:o.sid,amount:o.total,partner:'Fina',start:dIn(0),due:dIn(60),status:'Current'};
+  S.loans=[...(S.loans||[]),l];S.credit.used+=o.total;
+  const p={id:nid('STL'),orderId:o.id,sid:o.sid,gross:o.total,fee:+(o.total*MERCHANT_FEE).toFixed(2),type:'Pay-later settlement',partner:'Fina',at:dIn(0)};p.net=+(p.gross-p.fee).toFixed(2);
+  S.payouts=[...(S.payouts||[]),p];
+  track('Drawdown Created',{drawdown_id:l.id,order_id:o.id,amount:o.total,partner:'Fina',tenor_days:60,utilisation_pct:Math.round(S.credit.used/S.credit.limit*100)});
+  track('Supplier Settlement Created',{settlement_id:p.id,order_id:o.id,supplier_id:o.sid,gross:p.gross,fee:p.fee,net:p.net,partner:'Fina'});
+}
+function credit(){
+  const c=S.credit,L=(S.loans||[]).slice().reverse(),pend=(S.apps||[]).find(a=>a.decision==='—');
+  $('view').innerHTML=`<h1>Credit</h1><p class="lead">Buy now and pay your supplier’s invoice in 60 days with Fina. No interest, no late fees. <span class="sm">Illustrative partner integration in sandbox mode.</span></p>
+  ${c?`<div class="kpis"><div class="card kpi"><span class="mute sm">Limit</span><b>${sar(c.limit)}</b></div><div class="card kpi"><span class="mute sm">Used</span><b>${sar(c.used)}</b></div><div class="card kpi"><span class="mute sm">Available</span><b>${sar(c.limit-c.used)}</b><div class="bar2" style="margin-top:8px"><i style="width:${Math.min(100,c.used/c.limit*100)}%"></i></div></div></div>
+  <div class="card"><h2>Repayment schedule</h2>${L.length?`<table class="stack"><thead><tr><th>Drawdown</th><th>Order</th><th>Supplier</th><th>Due</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead><tbody>${L.map(l=>`<tr><td>${l.id}</td><td>${l.orderId}</td><td>${esc(supOf(l.sid).name)}</td><td>${l.due}</td><td class="num">${sar(l.amount)}</td><td><span class="tag ${l.status==='Repaid'?'g':l.status==='Overdue'?'r':'w'}">${l.status}</span></td><td>${l.status!=='Repaid'?`<button class="p" data-repay="${l.id}">Repay</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">No pay-later orders yet. Choose “Pay later — Fina” at checkout.</p>'}</div>`
+  :pend?`<div class="card"><h2>Application under review</h2><p class="mute">${pend.id} is in “${pend.stage}”. You’ll get a decision soon.</p></div>`
+  :`<div class="card" style="max-width:640px"><h2>Get a pay-later limit</h2><p class="mute">Order today, your supplier is paid today, you pay in 60 days. Decision in seconds for most kitchens.</p><button class="p" data-credit="apply">Check my limit</button></div>`}`;
+}
+/* supplier: payouts + early payment (supply-chain finance) */
+function payouts(){
+  const P=(S.payouts||[]).filter(p=>p.sid===S.me).reverse(),paidIds=new Set((S.payouts||[]).map(p=>p.orderId));
+  const open=S.orders.filter(o=>o.sid===S.me&&o.pay!==FINA&&!paidIds.has(o.id)&&o.pay!=='Pay now (mada / card)');
+  const net=P.reduce((s,p)=>s+p.net,0);
+  $('view').innerHTML=supPicker()+`<h1>Payouts</h1><p class="lead">Pay-later orders are settled to you upfront by the finance partner. Unpaid invoices can be paid early for a small fee. <span class="sm">Illustrative, sandbox.</span></p>
+  <div class="kpis"><div class="card kpi"><span class="mute sm">Settled to you</span><b>${sar(net)}</b></div><div class="card kpi"><span class="mute sm">Invoices awaiting payment</span><b>${open.length}</b></div><div class="card kpi"><span class="mute sm">Early-payment fee</span><b>${(EARLY_FEE*100).toFixed(1)}%</b></div></div>
+  ${open.length?`<div class="card" style="margin-bottom:16px"><h2>Get paid early</h2>${open.map(o=>`<div class="row sp" style="padding:8px 0;border-bottom:1px solid var(--line)"><span>${o.id} · ${esc(o.pay)} · ${sar(o.total)}</span><button class="p" data-early="${o.id}">Get ${sar(o.total*(1-EARLY_FEE))} today</button></div>`).join('')}</div>`:''}
+  <div class="card"><h2>Settlement ledger</h2>${P.length?`<table class="stack"><thead><tr><th>Settlement</th><th>Order</th><th>Type</th><th>Date</th><th class="num">Gross</th><th class="num">Fee</th><th class="num">Net</th></tr></thead><tbody>${P.map(p=>`<tr><td>${p.id}</td><td>${p.orderId}</td><td>${esc(p.type)}</td><td>${p.at}</td><td class="num">${sar(p.gross)}</td><td class="num">${sar(p.fee)}</td><td class="num">${sar(p.net)}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">No settlements yet.</p>'}</div>`;
+}
+/* admin portal */
+function ahead(t,l){return `<h1>${t}</h1><p class="lead">${l} <span class="sm">Sample portfolio data plus this browser’s activity.</span></p>`}
+function aover(){
+  const A=allApps(),fac=A.filter(a=>a.decision==='Approved'),lim=fac.reduce((s,a)=>s+a.limit,0),out=fac.reduce((s,a)=>s+a.used,0),gmv=A.reduce((s,a)=>s+a.gmv,0),od=fac.filter(a=>a.dpd>0).reduce((s,a)=>s+a.used,0);
+  const dec=A.filter(a=>a.decision!=='—'),appr=dec.filter(a=>a.decision==='Approved').length;
+  const fin=(S.loans||[]).reduce((s,l)=>s+l.amount,0)+out;
+  $('view').innerHTML=ahead('Admin overview','Marketplace, credit and settlement health in one place.')+`
+  <div class="kpis"><div class="card kpi"><span class="mute sm">GMV</span><b>${sar(gmv)}</b></div><div class="card kpi"><span class="mute sm">Financed share of GMV</span><b>${gmv?Math.round(Math.min(fin,gmv)/gmv*100):0}%</b></div>
+  <div class="card kpi"><span class="mute sm">Approved limits</span><b>${sar(lim)}</b></div><div class="card kpi"><span class="mute sm">Outstanding</span><b>${sar(out)}</b></div>
+  <div class="card kpi"><span class="mute sm">Approval rate</span><b>${dec.length?Math.round(appr/dec.length*100):0}%</b></div><div class="card kpi"><span class="mute sm">Overdue share</span><b>${out?Math.round(od/out*100):0}%</b></div></div>
+  <div class="two"><div class="card"><h2>Application funnel (LOS)</h2>${STAGES.map(st=>{const n=A.filter(a=>STAGES.indexOf(a.stage)>=STAGES.indexOf(st)).length;return `<div style="margin-bottom:10px"><div class="row sp sm"><span>${st}</span><b>${n}</b></div><div class="bar2"><i style="width:${n/A.length*100}%"></i></div></div>`}).join('')}</div>
+  <div class="card"><h2>Portfolio by days past due (LMS)</h2>${['Current','1–30 DPD','31–60 DPD','60+ DPD'].map(b=>{const v=fac.filter(a=>dpdBucket(a.dpd)===b).reduce((s,a)=>s+a.used,0);return `<div style="margin-bottom:10px"><div class="row sp sm"><span>${b}</span><span class="num">${sar(v)}</span></div><div class="bar2"><i style="width:${out?v/out*100:0}%;${b!=='Current'?'background:#c2410c':''}"></i></div></div>`}).join('')}</div></div>
+  <div class="card" style="margin-top:16px"><h2>Analytics and experiments</h2><p class="mute" style="margin-top:0">Live behaviour, funnels and the onboarding-form experiment are in Amplitude.</p><div class="row"><a class="tag" href="https://app.amplitude.com/analytics/muddy-sea-840127/home" target="_blank" rel="noopener">Open Amplitude analytics</a><a class="tag" href="https://app.amplitude.com/experiment/muddy-sea-840127/930780/config/1703751/settings" target="_blank" rel="noopener">Open onboarding-form experiment</a></div></div>`;
+}
+function alos(){
+  const A=allApps();
+  $('view').innerHTML=ahead('Applications (LOS)','Loan origination: from application through business verification, credit bureau and decision to offer acceptance.')+`
+  <div class="chips">${STAGES.map(s=>`<span class="tag">${s}: ${A.filter(a=>a.stage===s).length}</span>`).join('')}</div>
+  <div class="card"><table class="stack"><thead><tr><th>Application</th><th>Buyer</th><th>City</th><th>Onboarding</th><th>Stage</th><th>Decision</th><th class="num">Limit</th><th></th></tr></thead><tbody>
+  ${A.map(a=>`<tr><td>${a.id}</td><td>${esc(a.buyer)}</td><td>${esc(a.city)}</td><td>${esc(a.variant||'—')}</td><td>${a.stage}</td><td><span class="tag ${a.decision==='Approved'?'g':a.decision==='Declined'?'r':'w'}">${a.decision==='—'?'Pending':a.decision}</span></td><td class="num">${a.limit?sar(a.limit):'—'}</td>
+  <td>${a.decision==='—'?`<div class="row"><button class="p" data-adec="${a.id}|Approved">Approve</button><button data-adec="${a.id}|Declined">Decline</button></div>`:a.stage!=='Offer accepted'&&a.decision==='Approved'?`<button data-adv2="${a.id}">Mark offer accepted</button>`:''}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function alms(){
+  const F=allApps().filter(a=>a.decision==='Approved'),D=(S.loans||[]).slice().reverse();
+  $('view').innerHTML=ahead('Loans (LMS)','Loan management: facilities, drawdowns, repayments, days past due and collections.')+`
+  <div class="card" style="margin-bottom:16px"><h2>Facilities</h2><table class="stack"><thead><tr><th>Buyer</th><th>Partner</th><th class="num">Limit</th><th class="num">Used</th><th>Utilisation</th><th>Status</th><th></th></tr></thead><tbody>
+  ${F.map(a=>`<tr><td>${esc(a.buyer)}</td><td>${a.partner}</td><td class="num">${sar(a.limit)}</td><td class="num">${sar(a.used)}</td><td><div class="bar2" style="min-width:80px"><i style="width:${a.limit?Math.min(100,a.used/a.limit*100):0}%"></i></div></td><td><span class="tag ${a.dpd>0?'r':'g'}">${dpdBucket(a.dpd)}</span></td><td>${a.dpd>0?`<button data-remind="${a.id}">Send reminder</button>`:''}</td></tr>`).join('')}</tbody></table></div>
+  <div class="card"><h2>Drawdowns from this browser</h2>${D.length?`<table class="stack"><thead><tr><th>Drawdown</th><th>Order</th><th>Start</th><th>Due</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead><tbody>${D.map(l=>`<tr><td>${l.id}</td><td>${l.orderId}</td><td>${l.start}</td><td>${l.due}</td><td class="num">${sar(l.amount)}</td><td><span class="tag ${l.status==='Repaid'?'g':l.status==='Overdue'?'r':'w'}">${l.status}</span></td><td>${l.status==='Current'?`<button data-overdue="${l.id}">Simulate overdue</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">No drawdowns yet. Place a pay-later order as a buyer.</p>'}</div>`;
+}
+function asettle(){
+  const P=(S.payouts||[]).slice().reverse(),g=P.reduce((s,p)=>s+p.gross,0),f=P.reduce((s,p)=>s+p.fee,0);
+  $('view').innerHTML=ahead('Settlements','Money movement between buyers, the finance partner and suppliers, ready to reconcile.')+`
+  <div class="kpis"><div class="card kpi"><span class="mute sm">Gross settled</span><b>${sar(g)}</b></div><div class="card kpi"><span class="mute sm">Fees (platform revenue share)</span><b>${sar(f)}</b></div><div class="card kpi"><span class="mute sm">Net to suppliers</span><b>${sar(g-f)}</b></div></div>
+  <div class="card">${P.length?`<table class="stack"><thead><tr><th>Settlement</th><th>Supplier</th><th>Order</th><th>Type</th><th>Partner</th><th class="num">Gross</th><th class="num">Fee</th><th class="num">Net</th><th>Recon</th></tr></thead><tbody>${P.map(p=>`<tr><td>${p.id}</td><td>${esc(supOf(p.sid).name)}</td><td>${p.orderId}</td><td>${esc(p.type)}</td><td>${p.partner}</td><td class="num">${sar(p.gross)}</td><td class="num">${sar(p.fee)}</td><td class="num">${sar(p.net)}</td><td><span class="tag g">Matched</span></td></tr>`).join('')}</tbody></table>`:'<p class="mute">No settlements yet.</p>'}</div>`;
+}
+const PARTNERS=[['omni','Omni (SILQ)','Card and mada payments, and Tamara at checkout. Pay-now orders route here.','Payments'],
+ ['fina','Fina (SILQ)','B2B pay-later through the Marketplace API: eligibility across several sellers in one call, per-seller checkout, embedded buyer onboarding, sellers paid upfront.','Pay later · partner-run LOS and LMS'],
+ ['paywell','Paywell (SILQ)','Group company. Scope to confirm with SILQ before wiring it in.','To confirm'],
+ ['los','In-house LOS','Your own loan origination system: application intake, business verification (CR registry), credit bureau (SIMAH), scorecard, decision, offer.','Lending · origination'],
+ ['lms','In-house LMS','Your own loan management system: facility booking, drawdowns, schedules, repayments, days past due, collections, write-offs.','Lending · servicing']];
+const HOOKS=['application.submitted','kyb.completed','decision.made','facility.activated','drawdown.created','settlement.created','repayment.received','loan.overdue'];
+function aint(){
+  const P=S.partners||{};
+  $('view').innerHTML=ahead('Integrations','Connect payment and finance partners, and choose who runs credit decisions and loan servicing.')+`
+  <div class="card" style="margin-bottom:16px"><h2>Credit routing</h2><div class="row"><label for="route" style="margin:0">Decisions and servicing run in</label><select id="route" style="max-width:340px"><option value="partner" ${S.route!=='inhouse'?'selected':''}>Partner (Fina runs LOS and LMS, we mirror via webhooks)</option><option value="inhouse" ${S.route==='inhouse'?'selected':''}>In-house LOS and LMS (needs a licensed funding partner)</option></select></div></div>
+  <div class="grid">${PARTNERS.map(([k,n,d,t])=>{const p=P[k]||{on:k==='omni'||k==='fina',env:'sandbox'};return `<div class="card"><div class="row sp"><h2 style="margin:0">${n}</h2><span class="tag ${p.on?'g':''}">${p.on?'Connected · '+p.env:'Off'}</span></div><p class="sm mute">${t}</p><p class="sm">${d}</p>
+   <label class="sm" for="ep-${k}">${k==='los'||k==='lms'?'API base URL':'API key (never stored)'}</label><input id="ep-${k}" type="${k==='los'||k==='lms'?'url':'password'}" autocomplete="off" placeholder="${k==='los'||k==='lms'?'https://…':'sandbox key'}">
+   <div class="row" style="margin-top:10px"><button class="${p.on?'':'p'}" data-ptog="${k}">${p.on?'Disconnect':'Connect'}</button><button data-hook="${k}">Send test event</button></div></div>`}).join('')}</div>
+  <div class="two" style="margin-top:16px"><div class="card"><h2>How a pay-later order flows</h2><ol class="sm" style="padding-left:18px;margin:0">${['Buyer picks “Pay later — Fina” at checkout.','Eligibility call to the partner for that buyer and seller.','New buyers apply in an embedded form (LOS: business verification, bureau, decision).','Buyer approves by OTP or app; order is booked as a drawdown (LMS).','Partner settles the supplier upfront, minus the merchant fee.','Repayment and overdue webhooks update the buyer’s limit and the admin portfolio.'].map(s=>`<li style="margin-bottom:6px">${s}</li>`).join('')}</ol></div>
+  <div class="card"><h2>Webhooks</h2><p class="sm mute" style="margin-top:0">Events the platform receives from the partner or sends to your LOS/LMS. Each is also tracked in Amplitude.</p><div class="chips">${HOOKS.map(h=>`<span class="tag">${h}</span>`).join('')}</div><pre id="hookOut" class="sm" style="background:var(--cu2);border-radius:12px;padding:10px;white-space:pre-wrap;margin:0">Send a test event to see its payload.</pre></div></div>`;
+  $('route').onchange=e=>{S.route=e.target.value;save();track('Credit Routing Changed',{route:S.route})};
+}
+function ausers(){
+  const A=allApps();
+  $('view').innerHTML=ahead('Users','Kitchens and suppliers on the platform, with verification and credit status.')+`
+  <div class="card" style="margin-bottom:16px"><h2>Kitchens</h2><table class="stack"><thead><tr><th>Business</th><th>Type</th><th>City</th><th>Onboarding variant</th><th>Verification</th><th>Credit</th><th class="num">GMV</th></tr></thead><tbody>
+  ${A.map(a=>`<tr><td>${esc(a.buyer)}</td><td>${esc(a.type||'—')}</td><td>${esc(a.city)}</td><td>${esc(a.variant||'—')}</td><td><span class="tag ${STAGES.indexOf(a.stage)>=2?'g':'w'}">${STAGES.indexOf(a.stage)>=2?'CR verified':'Pending'}</span></td><td>${a.decision==='Approved'?sar(a.limit):a.decision==='Declined'?'Declined':'—'}</td><td class="num">${sar(a.gmv)}</td></tr>`).join('')}</tbody></table></div>
+  <div class="card"><h2>Suppliers</h2><table class="stack"><thead><tr><th>Supplier</th><th>Category</th><th>City</th><th>Rating</th><th class="num">Min. order</th><th>Pay-later</th></tr></thead><tbody>${SUP.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(s.cat)}</td><td>${esc(s.city)}</td><td>★ ${s.rating}</td><td class="num">${sar(s.moq)}</td><td><span class="tag g">Enabled</span></td></tr>`).join('')}</tbody></table></div>`;
+}
+V.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+  if(d.credit)openCredit(0);
+  else if(d.repay){const l=S.loans.find(x=>x.id===d.repay);l.status='Repaid';S.credit.used=Math.max(0,S.credit.used-l.amount);save();track('Repayment Made',{drawdown_id:l.id,amount:l.amount,partner:'Fina',days_early:Math.max(0,Math.round((new Date(l.due)-new Date())/864e5))});toast('Repaid '+sar(l.amount));render()}
+  else if(d.early){const o=S.orders.find(x=>x.id===d.early),p={id:nid('STL'),orderId:o.id,sid:o.sid,gross:o.total,fee:+(o.total*EARLY_FEE).toFixed(2),type:'Early payment (supply-chain finance)',partner:'SILQ',at:dIn(0)};p.net=+(p.gross-p.fee).toFixed(2);S.payouts=[...(S.payouts||[]),p];save();track('Early Payout Requested',{order_id:o.id,gross:p.gross,fee:p.fee,net:p.net});toast('Paid early: '+sar(p.net));render()}
+  else if(d.adec){const[id,dec]=d.adec.split('|');const lim=dec==='Approved'?50000:0;
+    if(id.startsWith('APP-S')){S.adm={...(S.adm||{}),[id]:{decision:dec,stage:'Decision',limit:lim}}}else{const a=S.apps.find(x=>x.id===id);a.decision=dec;a.stage=dec==='Approved'?'Offer accepted':'Decision';a.limit=lim;if(dec==='Approved')S.credit={id:nid('FAC'),partner:'Fina',limit:lim,used:0,status:'Active',appId:id,since:Date.now()}}
+    save();track('Admin Credit Decision',{application_id:id,decision:dec.toLowerCase(),limit:lim});render()}
+  else if(d.adv2){const id=d.adv2;if(id.startsWith('APP-S'))S.adm={...(S.adm||{}),[id]:{...((S.adm||{})[id]||{}),stage:'Offer accepted'}};save();track('Credit Offer Accepted',{application_id:id});render()}
+  else if(d.remind){track('Payment Reminder Sent',{application_id:d.remind,channel:'sms'});toast('Reminder sent')}
+  else if(d.overdue){const l=S.loans.find(x=>x.id===d.overdue);l.status='Overdue';save();track('Loan Overdue',{drawdown_id:l.id,amount:l.amount,dpd:1});render()}
+  else if(d.ptog){const k=d.ptog,P=S.partners||{},cur=P[k]||{on:k==='omni'||k==='fina',env:'sandbox'};P[k]={...cur,on:!cur.on};S.partners=P;$('ep-'+k)&&($('ep-'+k).value='');save();track(P[k].on?'Integration Connected':'Integration Disconnected',{integration:k,env:cur.env});render()}
+  else if(d.hook){const ev=pick(HOOKS),payload={event:ev,source:d.hook,id:nid('EVT'),created_at:new Date().toISOString(),data:{buyer_id:(S.onb&&S.onb.uid)||'kitchen-sample',amount:12500,currency:'SAR'}};$('hookOut').textContent=JSON.stringify(payload,null,2);track('Webhook Test Sent',{integration:d.hook,event:ev})}
 });
 
 /* ---------- QA: simulated users (open the site with ?qa=1) ---------- */
@@ -512,7 +660,8 @@ async function simUser(i){
     const s=pick(SUP);const ps=S.products.filter(p=>p.sid===s.id);let tot=0;
     while(tot<s.moq*(chance(.8)?1:.5)){const p=pick(ps);addCart(p.id,1);tot+=p.price;await sleep(150)}
     click('#cartBtn');await sleep(500);
-    if($('place')&&!$('place').disabled&&chance(.75))click('#place');else if($('rq'))click('#rq');else closeDr();
+    const useFina=done&&chance(.4);if(useFina){pay=FINA;renderCart();await sleep(200)}else{pay=pick(PAYS.slice(0,2));renderCart()}
+    if($('place')&&!$('place').disabled&&chance(.75)){click('#place');await sleep(500);if(!$('crd').hidden){$('c-cr').value='10'+String(Math.floor(1e7+Math.random()*9e7)).slice(0,8);$('c-m').value=pick(Object.keys(LIMITS));$('c-y').value=pick(['1–3','More than 3','Less than 1']);$('c-ok').checked=true;await sleep(400);$('crdF').requestSubmit();await sleep(600);if($('place')&&!$('place').disabled)click('#place')}}else if($('rq'))click('#rq');else closeDr();
     await sleep(500);
   }
   try{window.amplitude.flush()}catch(e){}
@@ -529,7 +678,7 @@ if(QA)window.tazweedSim=runSim;
 
 /* ---------- start ---------- */
 if(S.key)connect(S.key,S.zone);
-const t0=location.hash.slice(1);if(valid(t0))S.tab=t0;else if(!valid(S.tab))S.tab=TABS[S.role][0][0];
+const t0=location.hash.slice(1),r0=Object.keys(TABS).find(k=>TABS[k].some(x=>x[0]===t0));if(r0&&r0!==S.role)S.role=r0;if(valid(t0))S.tab=t0;else if(!valid(S.tab))S.tab=TABS[S.role][0][0];
 render();ampStatus();
 track('App Opened',{tab:S.tab,returning:!!S.onb});track('Page Viewed',{page:S.tab,from:'entry'});
 }
