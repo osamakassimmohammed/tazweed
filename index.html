@@ -207,7 +207,11 @@ function renderEv(){$('evList').innerHTML=evLog.length?evLog.map(e=>`<div class=
 window.addEventListener('error',e=>track('JS Error',{message:String(e.message).slice(0,140),source:String(e.filename||'').split('/').pop()}));
 
 /* ---------- Amplitude Experiment: onboarding-form (control | multi-step | minimal) ---------- */
-let exp=null;
+let exp=null,FL={};
+/* other running experiments: values fetched with the same Experiment client; exposure is logged only when a surface is shown */
+const FLAGS={paylater:'paylater-checkout',payout:'early-payout-nudge'};
+async function loadFlags(){if(!ampReady||!window.Experiment)return;try{if(!exp)exp=window.Experiment.initializeWithAmplitudeAnalytics(S.key||AMP_KEY,{serverZone:S.zone==='EU'?'eu':'us'});await Promise.race([exp.fetch(),new Promise((_,r)=>setTimeout(()=>r(0),4000))])}catch(e){}}
+function fv(k){if(FL[k])return FL[k];let v='control';try{const x=exp&&exp.variant(FLAGS[k]);if(x&&x.value)v=x.value}catch(e){}FL[k]=v;return v}
 async function getVariant(){
   if(!ampReady||!window.Experiment)return {v:'control',src:'fallback'};
   try{
@@ -266,7 +270,8 @@ function home(){
 function market(){
   const cats=['All',...new Set(S.products.map(p=>p.cat))];
   const list=S.products.filter(p=>(S.cat==='All'||p.cat===S.cat)&&(!S.sup||p.sid===S.sup)&&(!S.q||(p.name+' '+supOf(p.sid).name).toLowerCase().includes(S.q.toLowerCase())));
-  $('view').innerHTML=banner()+`<h1>Marketplace</h1><p class="lead">Bulk staples from verified suppliers. <span class="sm">Sample suppliers and prices.</span></p>
+  const tz=S.role==='buyer'&&!S.credit&&S.onb&&S.onb.done&&fv('paylater')==='limit-teaser';if(tz)setTimeout(()=>track('Pay-later Prompt Viewed',{placement:'marketplace',variant:'limit-teaser'}),0);
+  $('view').innerHTML=banner()+(tz?`<div class="banner" style="background:#201c18;color:#fff"><span><b>Pay suppliers in 60 days, interest-free.</b> Kitchens like yours get limits up to SAR 150,000.</span><button class="p" data-credit="teaser">Check my limit in 30 seconds</button></div>`:'')+`<h1>Marketplace</h1><p class="lead">Bulk staples from verified suppliers. <span class="sm">Sample suppliers and prices.</span></p>
   <div class="tools"><input id="q" type="search" placeholder="Search rice, chicken, trays…" value="${esc(S.q)}"><select id="supSel"><option value="">All suppliers</option>${SUP.map(s=>`<option value="${s.id}" ${S.sup===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>
   <div class="chips">${cats.map(c=>`<button data-cat="${esc(c)}" class="${S.cat===c?'on':''}">${esc(c)}</button>`).join('')}</div>
   <div class="grid">${list.map(p=>{const q=S.cart[p.id]||0;return `<div class="card prod" data-prod="${p.id}"><div class="ic"><svg viewBox="0 0 48 48">${ICON[p.ic]||ICON.box}</svg></div>
@@ -325,7 +330,7 @@ function renderCart(){
    return `<div class="card" style="margin-bottom:12px;${sid===cartFor?'border:2px solid var(--cu)':''}"><label class="opt" style="border:0;padding:0;margin:0 0 8px"><input type="radio" name="cf" value="${sid}" ${sid===cartFor?'checked':''}>${esc(s.name)}</label>
    ${it.map(i=>`<div class="row sp sm" style="padding:4px 0"><span>${i.q} × ${esc(i.name)}</span><span class="num">${sar(i.price*i.q)}</span></div>`).join('')}
    <div class="row sp" style="margin-top:6px"><b>${sar(t)}</b>${t<s.moq?`<span class="tag r">Min. ${sar(s.moq)}</span>`:'<span class="tag g">Min. met</span>'}</div></div>`}).join('')+
-   `<h2 style="margin-top:20px">Payment</h2>${PAYS.map(o=>`<label class="opt"><input type="radio" name="pay" value="${o}" ${pay===o?'checked':''}>${o}</label>`).join('')}${pay===FINA?`<p class="sm mute" style="margin:0 0 6px">${S.credit&&S.credit.status==='Active'?'Available pay-later limit: <b>'+sar(avail())+'</b>':'No limit yet. You can check your limit in seconds when you place the order.'} Sandbox partner flow.</p>`:''}
+   `<h2 style="margin-top:20px">Payment</h2>${PAYS.map(o=>`<label class="opt"><input type="radio" name="pay" value="${o}" ${pay===o?'checked':''}>${o}${o===FINA&&FL.paylater==='default-on'?' <span class="tag g">Recommended</span>':''}</label>`).join('')}${pay===FINA?`<p class="sm mute" style="margin:0 0 6px">${S.credit&&S.credit.status==='Active'?'Available pay-later limit: <b>'+sar(avail())+'</b>':'No limit yet. You can check your limit in seconds when you place the order.'} Sandbox partner flow.</p>`:''}
    <label for="dd">Delivery date</label><input id="dd" type="date" value="${dPlus(1)}" min="${dPlus(0)}">`;
   const it=g[cartFor],t=it.reduce((a,i)=>a+i.price*i.q,0),ok=t>=supOf(cartFor).moq;
   $('cartFt').innerHTML=`<div class="row sp" style="margin-bottom:10px"><span>${esc(supOf(cartFor).name)}</span><b class="num">${sar(t)}</b></div>
@@ -351,7 +356,7 @@ function addCart(id,d){const p=prodOf(id),q=Math.max(0,(S.cart[id]||0)+d);if(q)S
 function supPicker(){return `<div class="row" style="margin-bottom:16px"><label for="me" style="margin:0">Signed in as</label><select id="me" style="max-width:280px">${SUP.map(s=>`<option value="${s.id}" ${S.me===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>`}
 function dash(){
   const os=S.orders.filter(o=>o.sid===S.me),gmv=os.reduce((a,o)=>a+o.total,0),mine=S.quotes.filter(q=>q.sid===S.me),pend=mine.filter(q=>q.status==='Pending').length,won=mine.filter(q=>q.status==='Accepted').length,sent=mine.filter(q=>q.status!=='Pending').length;
-  $('view').innerHTML=supPicker()+`<h1>${esc(supOf(S.me).name)}</h1><p class="lead">Your storefront at a glance.</p>
+  $('view').innerHTML=supPicker()+nudge('dashboard')+`<h1>${esc(supOf(S.me).name)}</h1><p class="lead">Your storefront at a glance.</p>
   <div class="kpis"><div class="card kpi"><span class="mute sm">Orders</span><b>${os.length}</b></div><div class="card kpi"><span class="mute sm">Sales</span><b>${sar(gmv)}</b></div>
   <div class="card kpi"><span class="mute sm">Quotes to answer</span><b>${pend}</b></div><div class="card kpi"><span class="mute sm">Quote win rate</span><b>${sent?Math.round(won/sent*100)+'%':'—'}</b></div></div>
   <div class="card"><h2>Open orders</h2>${os.filter(o=>o.status!=='Delivered').map(o=>`<div class="row sp" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${o.id} · ${sar(o.total)}</span><span class="tag w">${o.status}</span></div>`).join('')||'<p class="mute">No open orders.</p>'}</div>`;
@@ -366,10 +371,12 @@ function rfq(){
 }
 function sorders(){
   const L=S.orders.filter(o=>o.sid===S.me).reverse();
+  const inl=fv('payout')!=='control',oi=new Set(openInv().map(o=>o.id));
   $('view').innerHTML=supPicker()+`<h1>Orders</h1><p class="lead">Confirm, dispatch and close out orders.</p>
   ${L.length?`<div class="card"><table class="stack"><thead><tr><th>Order</th><th>Delivery</th><th>Payment</th><th class="num">Total</th><th>Status</th><th></th></tr></thead><tbody>
   ${L.map(o=>{const i=FLOW.indexOf(o.status),nx=i>=0&&i<2?FLOW[i+1]:'';return `<tr><td>${o.id}</td><td>${esc(o.date)}</td><td>${esc(o.pay)}</td><td class="num">${sar(o.total)}</td><td><span class="tag ${o.status==='Delivered'?'g':'w'}">${o.status}</span></td>
-   <td>${nx?`<button class="p" data-adv="${o.id}">Mark ${nx.toLowerCase()}</button>`:''}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="card empty">No orders yet.</div>'}`;
+   <td><div class="row">${nx?`<button class="p" data-adv="${o.id}">Mark ${nx.toLowerCase()}</button>`:''}${inl&&oi.has(o.id)?`<button class="d" data-early="${o.id}" data-pl="orders">Get paid today</button>`:''}</div></td></tr>`}).join('')}</tbody></table></div>`:'<div class="card empty">No orders yet.</div>'}`;
+  if(inl&&oi.size)setTimeout(()=>track('Early Payout Offer Viewed',{placement:'orders',variant:FL.payout,invoices:oi.size}),0);
 }
 function catalog(){
   const L=S.products.filter(p=>p.sid===S.me);
@@ -393,7 +400,7 @@ function obShow(on){$('onb').hidden=!on;document.body.style.overflow=on?'hidden'
 async function startOnb(source){
   if(S.onb&&S.onb.variant){openOnb(S.onb.variant,source,S.onb.src);return}
   $('obBox').innerHTML='<div class="empty">Setting up your account…</div>';obShow(true);
-  const r=await getVariant();S.onb={variant:r.v,src:r.src};save();identify();openOnb(r.v,source,r.src);
+  const r=await getVariant();FL={};S.onb={variant:r.v,src:r.src};save();identify();openOnb(r.v,source,r.src);
 }
 function openOnb(variant,source,src){
   const lay=LAY[variant]||LAY.control;ob={variant,lay,step:0,f:{...((S.onb&&S.onb.f)||{})},t0:Date.now(),source};
@@ -435,7 +442,7 @@ function banner(){const o=S.onb;
   if(!o.full)return `<div class="banner"><span><b>Complete your profile</b>: 3 more details unlock pay-later terms.</span><button class="p" data-prof="1">Complete profile</button></div>`;return''}
 function expInfo(){const o=S.onb;$('expInfo').textContent=o&&o.variant?`Variant: ${o.variant} (${o.src==='experiment'?'served by Amplitude Experiment':o.src==='not-running'?'experiment not running, control shown':'fallback to control'})${o.uid?' · user '+o.uid:''}`:'Not assigned yet.'}
 async function newUser(){
-  try{if(ampReady){window.amplitude.flush();window.amplitude.reset()}}catch(e){}try{if(exp)exp.clear()}catch(e){}
+  try{if(ampReady){window.amplitude.flush();window.amplitude.reset()}}catch(e){}try{if(exp)exp.clear()}catch(e){}FL={};
   S={...FRESH,key:S.key,zone:S.zone,products:S.products};save();identify();closeDr();go('home');
 }
 
@@ -451,7 +458,7 @@ document.addEventListener('visibilitychange',()=>track(document.hidden?'Tab Hidd
 function openDr(id){$(id).classList.add('on');$('ov').classList.add('on')}
 function closeDr(){['cartDr','ampDr'].forEach(i=>$(i).classList.remove('on'));$('ov').classList.remove('on')}
 $('rB').onclick=()=>setRole('buyer');$('rS').onclick=()=>setRole('supplier');$('rA').onclick=()=>setRole('admin');
-$('cartBtn').onclick=()=>{renderCart();openDr('cartDr');track('Cart Viewed',{items:Object.keys(S.cart).length})};
+$('cartBtn').onclick=()=>{const v=fv('paylater');if(v==='default-on'&&!S._payTouched){pay=FINA}track('Pay-later Prompt Viewed',{placement:'cart',variant:v,has_limit:!!S.credit});renderCart();openDr('cartDr');track('Cart Viewed',{items:Object.keys(S.cart).length})};
 $('ampBtn').onclick=()=>{$('kIn').value=S.key;$('zIn').value=S.zone;expInfo();renderEv();openDr('ampDr');track('Analytics Panel Opened',{})};
 $('cartX').onclick=$('ampX').onclick=$('ov').onclick=closeDr;
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDr()});
@@ -459,7 +466,7 @@ $('kGo').onclick=()=>connect($('kIn').value.trim(),$('zIn').value);
 $('kOff').onclick=()=>{ampReady=false;ampStatus();$('kMsg').textContent='Disconnected for this visit. Events stay local.'};
 $('evClr').onclick=()=>{evLog=[];renderEv()};
 $('reNew').onclick=async()=>{track('Test User Reset',{});await newUser();startOnb('first_visit')};
-$('cartBd').addEventListener('change',e=>{if(e.target.name==='cf'){cartFor=e.target.value;renderCart()}if(e.target.name==='pay'){pay=e.target.value;track('Payment Method Selected',{payment_method:pay})}});
+$('cartBd').addEventListener('change',e=>{if(e.target.name==='cf'){cartFor=e.target.value;renderCart()}if(e.target.name==='pay'){pay=e.target.value;S._payTouched=true;track('Payment Method Selected',{payment_method:pay,paylater_variant:FL.paylater||'control'})}});
 $('nav').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){track('Nav Clicked',{to:b.dataset.tab});go(b.dataset.tab)}});
 document.querySelector('.logo').addEventListener('click',e=>{e.preventDefault();track('CTA Clicked',{cta:'logo'});go(TABS[S.role][0][0])});
 const V=$('view');
@@ -549,13 +556,18 @@ function credit(){
   :`<div class="card" style="max-width:640px"><h2>Get a pay-later limit</h2><p class="mute">Order today, your supplier is paid today, you pay in 60 days. Decision in seconds for most kitchens.</p><button class="p" data-credit="apply">Check my limit</button></div>`}`;
 }
 /* supplier: payouts + early payment (supply-chain finance) */
+const earlyFee=()=>FL.payout==='fee-promo'&&!(S.payouts||[]).some(p=>p.sid===S.me&&p.type.startsWith('Early'))?.005:EARLY_FEE;
+function openInv(){const paid=new Set((S.payouts||[]).map(p=>p.orderId));return S.orders.filter(o=>o.sid===S.me&&o.pay!==FINA&&!paid.has(o.id)&&o.pay!=='Pay now (mada / card)')}
+function nudge(where){const v=fv('payout'),inv=openInv();if(v==='control'||!inv.length)return '';const amt=inv.reduce((s,o)=>s+o.total,0),f=earlyFee();
+  setTimeout(()=>track('Early Payout Offer Viewed',{placement:where,variant:v,invoices:inv.length,amount:amt,fee_pct:f*100}),0);
+  return `<div class="banner" style="background:#201c18;color:#fff"><span><b>${sar(amt)} is waiting in ${inv.length} unpaid invoice${inv.length>1?'s':''}.</b> Get paid today${v==='fee-promo'&&f<EARLY_FEE?' — intro fee 0.5% on your first one':' for a '+(f*100).toFixed(1)+'% fee'}.</span><button class="p" data-early="${inv[0].id}" data-pl="${where}">Get ${sar(inv[0].total*(1-f))} today</button></div>`}
 function payouts(){
   const P=(S.payouts||[]).filter(p=>p.sid===S.me).reverse(),paidIds=new Set((S.payouts||[]).map(p=>p.orderId));
-  const open=S.orders.filter(o=>o.sid===S.me&&o.pay!==FINA&&!paidIds.has(o.id)&&o.pay!=='Pay now (mada / card)');
+  const open=openInv(),f=earlyFee(),v=fv('payout');if(open.length)setTimeout(()=>track('Early Payout Offer Viewed',{placement:'payouts',variant:v,invoices:open.length,amount:open.reduce((s,o)=>s+o.total,0),fee_pct:f*100}),0);
   const net=P.reduce((s,p)=>s+p.net,0);
   $('view').innerHTML=supPicker()+`<h1>Payouts</h1><p class="lead">Pay-later orders are settled to you upfront by the finance partner. Unpaid invoices can be paid early for a small fee. <span class="sm">Illustrative, sandbox.</span></p>
-  <div class="kpis"><div class="card kpi"><span class="mute sm">Settled to you</span><b>${sar(net)}</b></div><div class="card kpi"><span class="mute sm">Invoices awaiting payment</span><b>${open.length}</b></div><div class="card kpi"><span class="mute sm">Early-payment fee</span><b>${(EARLY_FEE*100).toFixed(1)}%</b></div></div>
-  ${open.length?`<div class="card" style="margin-bottom:16px"><h2>Get paid early</h2>${open.map(o=>`<div class="row sp" style="padding:8px 0;border-bottom:1px solid var(--line)"><span>${o.id} · ${esc(o.pay)} · ${sar(o.total)}</span><button class="p" data-early="${o.id}">Get ${sar(o.total*(1-EARLY_FEE))} today</button></div>`).join('')}</div>`:''}
+  <div class="kpis"><div class="card kpi"><span class="mute sm">Settled to you</span><b>${sar(net)}</b></div><div class="card kpi"><span class="mute sm">Invoices awaiting payment</span><b>${open.length}</b></div><div class="card kpi"><span class="mute sm">Early-payment fee</span><b>${(f*100).toFixed(1)}%</b></div></div>
+  ${open.length?`<div class="card" style="margin-bottom:16px"><h2>Get paid early</h2>${open.map(o=>`<div class="row sp" style="padding:8px 0;border-bottom:1px solid var(--line)"><span>${o.id} · ${esc(o.pay)} · ${sar(o.total)}</span><button class="p" data-early="${o.id}" data-pl="payouts">Get ${sar(o.total*(1-f))} today</button></div>`).join('')}</div>`:''}
   <div class="card"><h2>Settlement ledger</h2>${P.length?`<table class="stack"><thead><tr><th>Settlement</th><th>Order</th><th>Type</th><th>Date</th><th class="num">Gross</th><th class="num">Fee</th><th class="num">Net</th></tr></thead><tbody>${P.map(p=>`<tr><td>${p.id}</td><td>${p.orderId}</td><td>${esc(p.type)}</td><td>${p.at}</td><td class="num">${sar(p.gross)}</td><td class="num">${sar(p.fee)}</td><td class="num">${sar(p.net)}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">No settlements yet.</p>'}</div>`;
 }
 /* admin portal */
@@ -618,9 +630,9 @@ function ausers(){
   <div class="card"><h2>Suppliers</h2><table class="stack"><thead><tr><th>Supplier</th><th>Category</th><th>City</th><th>Rating</th><th class="num">Min. order</th><th>Pay-later</th></tr></thead><tbody>${SUP.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(s.cat)}</td><td>${esc(s.city)}</td><td>★ ${s.rating}</td><td class="num">${sar(s.moq)}</td><td><span class="tag g">Enabled</span></td></tr>`).join('')}</tbody></table></div>`;
 }
 V.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
-  if(d.credit)openCredit(0);
+  if(d.credit){if(d.credit==='teaser')track('Pay-later Prompt Clicked',{placement:'marketplace',variant:FL.paylater});openCredit(0)}
   else if(d.repay){const l=S.loans.find(x=>x.id===d.repay);l.status='Repaid';S.credit.used=Math.max(0,S.credit.used-l.amount);save();track('Repayment Made',{drawdown_id:l.id,amount:l.amount,partner:'Fina',days_early:Math.max(0,Math.round((new Date(l.due)-new Date())/864e5))});toast('Repaid '+sar(l.amount));render()}
-  else if(d.early){const o=S.orders.find(x=>x.id===d.early),p={id:nid('STL'),orderId:o.id,sid:o.sid,gross:o.total,fee:+(o.total*EARLY_FEE).toFixed(2),type:'Early payment (supply-chain finance)',partner:'SILQ',at:dIn(0)};p.net=+(p.gross-p.fee).toFixed(2);S.payouts=[...(S.payouts||[]),p];save();track('Early Payout Requested',{order_id:o.id,gross:p.gross,fee:p.fee,net:p.net});toast('Paid early: '+sar(p.net));render()}
+  else if(d.early){const o=S.orders.find(x=>x.id===d.early),p={id:nid('STL'),orderId:o.id,sid:o.sid,gross:o.total,fee:+(o.total*earlyFee()).toFixed(2),type:'Early payment (supply-chain finance)',partner:'SILQ',at:dIn(0)};p.net=+(p.gross-p.fee).toFixed(2);S.payouts=[...(S.payouts||[]),p];save();track('Early Payout Requested',{order_id:o.id,gross:p.gross,fee:p.fee,net:p.net,placement:d.pl||'payouts',variant:FL.payout||'control'});toast('Paid early: '+sar(p.net));render()}
   else if(d.adec){const[id,dec]=d.adec.split('|');const lim=dec==='Approved'?50000:0;
     if(id.startsWith('APP-S')){S.adm={...(S.adm||{}),[id]:{decision:dec,stage:'Decision',limit:lim}}}else{const a=S.apps.find(x=>x.id===id);a.decision=dec;a.stage=dec==='Approved'?'Offer accepted':'Decision';a.limit=lim;if(dec==='Approved')S.credit={id:nid('FAC'),partner:'Fina',limit:lim,used:0,status:'Active',appId:id,since:Date.now()}}
     save();track('Admin Credit Decision',{application_id:id,decision:dec.toLowerCase(),limit:lim});render()}
@@ -656,14 +668,20 @@ async function simUser(i){
   go('market');await sleep(300);
   if(chance(.6)){const q=pick(['rice','chicken','dates','oil','trays']);$('q').value=q;$('q').dispatchEvent(new Event('input'));await sleep(700)}
   S.q='';save();market();
+  if(done&&!S.credit&&document.querySelector('[data-credit="teaser"]')&&chance(.3)){click('[data-credit="teaser"]');await sleep(400);if(!$('crd').hidden){$('c-cr').value='10'+String(Math.floor(1e7+Math.random()*9e7)).slice(0,8);$('c-m').value=pick(Object.keys(LIMITS));$('c-y').value=pick(['1–3','More than 3']);$('c-ok').checked=true;$('crdF').requestSubmit();await sleep(500)}closeDr();if(S.credit){pay=FINA}}
   if(chance(done?.75:.35)){
     const s=pick(SUP);const ps=S.products.filter(p=>p.sid===s.id);let tot=0;
     while(tot<s.moq*(chance(.8)?1:.5)){const p=pick(ps);addCart(p.id,1);tot+=p.price;await sleep(150)}
     click('#cartBtn');await sleep(500);
-    const useFina=done&&chance(.4);if(useFina){pay=FINA;renderCart();await sleep(200)}else{pay=pick(PAYS.slice(0,2));renderCart()}
+    const pref=done?pick(['later','now','now','any','any']):'now';if(pref==='later'){pay=FINA;renderCart()}else if(pref==='now'){pay=pick(PAYS.slice(0,2));renderCart()}await sleep(200)
     if($('place')&&!$('place').disabled&&chance(.75)){click('#place');await sleep(500);if(!$('crd').hidden){$('c-cr').value='10'+String(Math.floor(1e7+Math.random()*9e7)).slice(0,8);$('c-m').value=pick(Object.keys(LIMITS));$('c-y').value=pick(['1–3','More than 3','Less than 1']);$('c-ok').checked=true;await sleep(400);$('crdF').requestSubmit();await sleep(600);if($('place')&&!$('place').disabled)click('#place')}}else if($('rq'))click('#rq');else closeDr();
     await sleep(500);
   }
+  const last=S.orders[S.orders.length-1];
+  if(last&&last.pay==='Cash on delivery'){await sleep(400);S.me=last.sid;setRole('supplier','dash');await sleep(600);
+    const needCash=chance(.45),seen=!!document.querySelector('[data-pl="dashboard"]');
+    if(seen&&needCash)click('[data-pl="dashboard"]');else if(needCash&&chance(.4)){go('payouts');await sleep(500);click('[data-pl="payouts"]')}
+    await sleep(400)}
   try{window.amplitude.flush()}catch(e){}
   return {v,done};
 }
@@ -678,6 +696,7 @@ if(QA)window.tazweedSim=runSim;
 
 /* ---------- start ---------- */
 if(S.key)connect(S.key,S.zone);
+loadFlags();
 const t0=location.hash.slice(1),r0=Object.keys(TABS).find(k=>TABS[k].some(x=>x[0]===t0));if(r0&&r0!==S.role)S.role=r0;if(valid(t0))S.tab=t0;else if(!valid(S.tab))S.tab=TABS[S.role][0][0];
 render();ampStatus();
 track('App Opened',{tab:S.tab,returning:!!S.onb});track('Page Viewed',{page:S.tab,from:'entry'});
